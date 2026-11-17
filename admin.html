@@ -1117,6 +1117,7 @@
             <option value="WAITING">Kuning — Menunggu verifikasi</option>
             <option value="NOT_UPLOADED">Belum upload</option>
             <option value="PAID">Lunas LIVE</option>
+            <option value="REFUNDED">REFUNDED — Dana Dikembalikan</option>
             <option value="REJECTED">Ditolak</option>
           </select>
           <button class="btn btn-orange" id="orderExportButton" type="button">
@@ -1296,17 +1297,34 @@
         const statusCell = addCell(row, "");
         const statusBadge = document.createElement("span");
 
-        const state = String(order.payment_status || "");
-        const proofState = String(order.payment_review_status || "NOT_UPLOADED");
-        const waiting = proofState === "WAITING" && state === "PENDING_PAYMENT";
-        const approved = proofState === "APPROVED" || state === "PAID";
-        const rejected = proofState === "REJECTED" || state === "REJECTED";
-        const hasProof = Boolean(order.has_real_payment_proof);
-        statusBadge.className = "status" +
-          (approved ? " paid" : waiting ? " waiting" : rejected ? " rejected" : "");
-        statusBadge.textContent = waiting ? "KUNING — PERIKSA" :
-          approved ? "LUNAS LIVE" : rejected ? "DITOLAK" : state || "-";
-        statusCell.appendChild(statusBadge);
+       
+const state = String(order.payment_status || "");
+const proofState = String(order.payment_review_status || "NOT_UPLOADED");
+const refunded = order.refund_status === "REFUNDED";
+
+const waiting = !refunded &&
+  proofState === "WAITING" && state === "PENDING_PAYMENT";
+
+const approved = !refunded &&
+  (proofState === "APPROVED" || state === "PAID");
+
+const rejected = !refunded &&
+  (proofState === "REJECTED" || state === "REJECTED");
+
+const hasProof = Boolean(order.has_real_payment_proof);
+
+statusBadge.className = "status" +
+  (refunded ? " rejected" :
+   approved ? " paid" :
+   waiting ? " waiting" :
+   rejected ? " rejected" : "");
+
+statusBadge.textContent = refunded ? "REFUNDED" :
+  waiting ? "KUNING — PERIKSA" :
+  approved ? "LUNAS LIVE" :
+  rejected ? "DITOLAK" : state || "-";
+
+          statusCell.appendChild(statusBadge);
         if (waiting) row.classList.add("review-needed");
 
         const proofCell = addCell(row, "");
@@ -1414,18 +1432,37 @@ async function loadPendingSummary() {
         ? result.orders
         : [];
 
-      orderTotal = Number(result.total || 0);
-      const chosenStatus = document.getElementById("orderStatusFilter").value;
-      // Filter diterapkan pada halaman yang sedang ditampilkan.
-      // Pencarian semua halaman tetap menggunakan RPC get_owner_orders.
-      const filtered = chosenStatus === "ALL" ? items : items.filter(item => {
-        const proof = String(item.payment_review_status || "NOT_UPLOADED");
-        const state = String(item.payment_status || "");
-        if (chosenStatus === "WAITING") return proof === "WAITING" && state === "PENDING_PAYMENT";
-        if (chosenStatus === "NOT_UPLOADED") return proof === "NOT_UPLOADED";
-        return state === chosenStatus;
-      });
-      renderOrders(filtered);
+ 
+orderTotal = Number(result.total || 0);
+const chosenStatus = document.getElementById("orderStatusFilter").value;
+
+// Filter diterapkan pada halaman yang sedang ditampilkan.
+// Pencarian semua halaman tetap menggunakan RPC get_owner_orders.
+const filtered = chosenStatus === "ALL" ? items : items.filter(item => {
+  const proof = String(item.payment_review_status || "NOT_UPLOADED");
+  const state = String(item.payment_status || "");
+  const refunded = item.refund_status === "REFUNDED";
+
+  if (chosenStatus === "REFUNDED") {
+    return refunded;
+  }
+
+  if (refunded) {
+    return false;
+  }
+
+  if (chosenStatus === "WAITING") {
+    return proof === "WAITING" && state === "PENDING_PAYMENT";
+  }
+
+  if (chosenStatus === "NOT_UPLOADED") {
+    return proof === "NOT_UPLOADED";
+  }
+
+  return state === chosenStatus;
+});
+
+renderOrders(filtered);
 
       const start = orderTotal
         ? orderPage * ORDER_PAGE_SIZE + 1
