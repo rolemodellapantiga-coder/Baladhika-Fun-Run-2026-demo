@@ -126,7 +126,27 @@ module.exports = async function handler(req, res) {
         error: "Data pemesan belum lengkap."
       });
     }
+    // Validasi nominal yang disetujui peserta.
+    if (body.expected_total !== undefined) {
+      if (
+        !Number.isSafeInteger(body.expected_total) ||
+        body.expected_total < 0
+      ) {
+        return respond(res, 400, {
+          success: false,
+          error: "Nominal pendaftaran tidak valid."
+        });
+      }
 
+      p_order.expected_total = body.expected_total;
+    }
+
+    if (body.pricing_version !== undefined) {
+      p_order.pricing_version = clean(
+        body.pricing_version,
+        30
+      );
+    }
     const p_participants = participants.map(
       (p) => ({
         first_name: clean(p.first_name, 100),
@@ -199,7 +219,13 @@ module.exports = async function handler(req, res) {
       });
 
       const message = String(result?.message || "");
-
+      if (message.includes("PRICE_CHANGED")) {
+        return respond(res, 409, {
+          success: false,
+          code: "PRICE_CHANGED",
+          error: "Harga pendaftaran berubah. Silakan muat ulang halaman pendaftaran."
+        });
+      }
       if (/kuota/i.test(message)) {
         return respond(res, 409, {
           success: false,
