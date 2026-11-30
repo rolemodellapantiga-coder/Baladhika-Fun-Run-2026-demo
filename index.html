@@ -2322,6 +2322,11 @@ html, body {
         Pilih kategori yang tersedia sesuai status sistem.
       </p>
 
+      <div id="groupPromo" hidden style="background:#203629;color:#fff8ed;border-radius:14px;padding:20px;margin:15px 0">
+        <strong style="color:#ffad82">SPECIAL GROUP PROMO</strong>
+        <p style="font-size:22px;font-weight:900;margin:10px 0">DAFTAR 10–30 PESERTA, GRATIS 1 PESERTA</p>
+        <p style="margin:0;font-size:13px">Hemat Rp150.000 per pesanan. Seluruh peserta tetap mendapatkan racepack.</p>
+      </div>
       <div class="ticket-grid">
         <div class="ticket-card unavailable" id="cardEarly">
           <div class="ticket-name">
@@ -2367,6 +2372,10 @@ html, body {
         </div>
         <div class="summary-line">
           <span>Jumlah Peserta</span><strong id="totalPeople">0 orang</strong>
+        </div>
+        <div id="ticketPromoSummary" hidden>
+          <div class="summary-line"><span>Subtotal</span><strong id="ticketPromoSubtotal"></strong></div>
+          <div class="summary-line"><span>Gratis 1 peserta</span><strong id="ticketPromoDiscount"></strong></div>
         </div>
         <div class="summary-line total">
           <span>TOTAL TIKET</span><strong id="grandTotal">Rp0</strong>
@@ -2459,6 +2468,10 @@ html, body {
       <div class="order-summary">
         <div class="summary-line">
           <span>Total Peserta</span><strong id="reviewCount"></strong>
+        </div>
+        <div id="reviewPromoSummary" hidden>
+          <div class="summary-line"><span>Subtotal</span><strong id="reviewPromoSubtotal"></strong></div>
+          <div class="summary-line"><span>Gratis 1 peserta</span><strong id="reviewPromoDiscount"></strong></div>
         </div>
         <div class="summary-line total">
           <span>TOTAL TIKET</span><strong id="reviewTotal"></strong>
@@ -2759,13 +2772,19 @@ setInterval(updateCountdown,1000);
 /* TICKET STATUS */
 const prices={early:150000,normal:150000};
 const qty={early:0,normal:0};
-const MAX_PER_ORDER=10;
+let reviewedQuote=null;
+function maxPerOrder(status=ticketStatus){return status?.promo_active===true?30:10;}
 let ticketStatus=null;
 let selectedPayment="";
 let participantData=[];
 
 function totalPeople(){return qty.early+qty.normal}
-function totalPrice(){return qty.early*prices.early+qty.normal*prices.normal}
+function quoteFor(status,count){
+  const promo=status?.promo_active===true && count>=10 && count<=30;
+  return {count,subtotal:count*150000,discount:promo?150000:0,
+    total:count*150000-(promo?150000:0),version:promo?"GRUP10":"REGULER"};
+}
+function totalPrice(){return quoteFor(ticketStatus,totalPeople()).total}
 
 const MIGRATION_REGISTRATION_CLOSED = false;
 function isAvailable(category){
@@ -2809,7 +2828,7 @@ function updateTicketDisplay(){
     if($(cardStatus)) $(cardStatus).textContent=status;
     if($(cardId)) $(cardId).classList.toggle("available",available);
     if($(cardId)) $(cardId).classList.toggle("unavailable",!available);
-    if($(plus)) $(plus).disabled=!available;
+    if($(plus)) $(plus).disabled=!available||totalPeople()>=maxPerOrder();
     if($(minus)) $(minus).disabled=qty[key]===0;
     const link=$(button);
     if(link){
@@ -2818,7 +2837,7 @@ function updateTicketDisplay(){
       link.tabIndex=available?0:-1;
       link.textContent=available?"PILIH TIKET ↗":status;
     }
-    if(!available)qty[key]=0;
+    if(!available && $("detailsStep").hidden && $("reviewStep").hidden)qty[key]=0;
   });
   updateTicketSummary();
 }
@@ -2854,8 +2873,8 @@ function changeQty(category,change){
   }
   const next=qty[category]+change;
   if(next<0)return;
-  if(change>0&&totalPeople()>=MAX_PER_ORDER){
-    alert("Maksimal 10 peserta per pesanan.");
+  if(change>0&&totalPeople()>=maxPerOrder()){
+    alert("Maksimal "+maxPerOrder()+" peserta per pesanan.");
     return;
   }
   qty[category]=next;
@@ -2868,8 +2887,13 @@ function updateTicketSummary(){
   if($("earlySubtotal")) $("earlySubtotal").textContent=rupiah(qty.early*prices.early);
   $("normalSubtotal").textContent=rupiah(qty.normal*prices.normal);
   $("totalPeople").textContent=totalPeople()+" orang";
-  $("grandTotal").textContent=rupiah(totalPrice());
-  $("continueTickets").disabled=totalPeople()===0||!ticketStatus||
+  const quote=quoteFor(ticketStatus,totalPeople());
+  $("groupPromo").hidden=ticketStatus?.promo_active!==true||!isAvailable("normal");
+  $("ticketPromoSummary").hidden=quote.discount===0;
+  $("ticketPromoSubtotal").textContent=rupiah(quote.subtotal);
+  $("ticketPromoDiscount").textContent="−"+rupiah(quote.discount);
+  $("grandTotal").textContent=rupiah(quote.total);
+  $("continueTickets").disabled=totalPeople()===0||totalPeople()>maxPerOrder()||!ticketStatus||
     (qty.early>0&&!isAvailable("early"))||
     (qty.normal>0&&!isAvailable("normal"));
 }
@@ -3054,6 +3078,7 @@ async function openParticipantStep(){
     alert("Status tiket berubah. Silakan pilih ulang.");
     return;
   }
+  if(totalPeople()>maxPerOrder()){alert("Batas peserta berubah. Kurangi jumlah peserta.");return;}
   const categories=[
     ...Array(qty.early).fill("early"),
     ...Array(qty.normal).fill("normal")
@@ -3111,7 +3136,12 @@ function addReviewLine(parent,text,bold=false){
 $("registrationForm").addEventListener("submit",event=>{
   event.preventDefault();
   if(!$("registrationForm").reportValidity())return;
+  if(!isAvailable("normal")||totalPeople()>maxPerOrder()){
+    alert("Status tiket berubah. Periksa kembali pilihan tiket.");return;
+  }
   participantData=collectParticipants();
+  if(participantData.length!==totalPeople()){alert("Jumlah peserta tidak sesuai.");return;}
+  reviewedQuote=quoteFor(ticketStatus,totalPeople());
 
   const buyer=$("reviewBuyer");
   buyer.replaceChildren();
@@ -3155,7 +3185,10 @@ $("registrationForm").addEventListener("submit",event=>{
   });
 
   $("reviewCount").textContent=totalPeople()+" orang";
-  $("reviewTotal").textContent=rupiah(totalPrice());
+  $("reviewPromoSummary").hidden=reviewedQuote.discount===0;
+  $("reviewPromoSubtotal").textContent=rupiah(reviewedQuote.subtotal);
+  $("reviewPromoDiscount").textContent="−"+rupiah(reviewedQuote.discount);
+  $("reviewTotal").textContent=rupiah(reviewedQuote.total);
   $("agreeRules").checked=false;
   selectPayment("QRIS_MANUAL");
   updatePaymentButton();
@@ -3224,7 +3257,16 @@ async function previewPayment(){
       throw new Error("Tiket REGULER tidak tersedia. Silakan kembali ke pilihan tiket.");
     }
 
+    const currentQuote=quoteFor(currentStatus,participantData.length);
+    if(!reviewedQuote || participantData.length>maxPerOrder(currentStatus) ||
+       currentQuote.count!==reviewedQuote.count || currentQuote.total!==reviewedQuote.total ||
+       currentQuote.version!==reviewedQuote.version){
+      $("agreeRules").checked=false;
+      throw new Error("Harga atau batas peserta berubah. Kembali ke pilihan tiket dan konfirmasi ulang.");
+    }
     const payload={
+      expected_total:reviewedQuote.total,
+      pricing_version:reviewedQuote.version,
       buyer:{
         name:$("buyerName").value.trim(),
         email:$("buyerEmail").value.trim(),
@@ -3246,6 +3288,7 @@ async function previewPayment(){
     });
     const data=await response.json().catch(()=>null);
     if(!response.ok||data?.success!==true){
+      if(data?.code==="PRICE_CHANGED") $("agreeRules").checked=false;
       throw new Error(data?.error||"Pendaftaran gagal disimpan. Silakan coba lagi.");
     }
 
