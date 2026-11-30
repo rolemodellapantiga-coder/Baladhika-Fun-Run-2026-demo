@@ -5,7 +5,7 @@
 // API PENDAFTARAN LIVE REAL
 // Pendaftaran tetap TERTUTUP secara default.
 
-const MAX_PARTICIPANTS = 10;
+const MAX_PARTICIPANTS = 30;
 
 function respond(res, status, data) {
   return res.status(status).json(data);
@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
       req.headers["content-length"] || 0
     );
 
-    if (contentLength > 32768) {
+    if (contentLength > 131072) {
       return respond(res, 413, {
         success: false,
         error: "Data pendaftaran terlalu besar."
@@ -246,6 +246,10 @@ module.exports = async function handler(req, res) {
       order_number: result.order_number,
       total_participants: result.total_participants,
       total_amount: result.total_amount,
+subtotal_amount: result.subtotal_amount,
+discount_amount: result.discount_amount,
+free_participants: result.free_participants,
+promo_code: result.promo_code,
       payment_method: result.payment_method,
       payment_status: result.payment_status,
       booking_codes: result.booking_codes,
