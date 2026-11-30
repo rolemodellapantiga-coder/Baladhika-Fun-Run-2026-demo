@@ -52,7 +52,7 @@ async function generateInvoicePdf(orderNumber) {
 
   const orders = await query("orders", {
     select:
-      "id,order_number,buyer_name,buyer_email,normal_qty,total_participants,total_amount,payment_status,paid_at,payment_proof_path,payment_review_status",
+    "id,order_number,buyer_name,buyer_email,normal_qty,total_participants,total_amount,payment_status,paid_at,payment_proof_path,payment_review_status,promo_code,discount_amount,free_participants,group_booking_code",
     order_number: `eq.${number}`,
     limit: "1"
   });
@@ -75,7 +75,26 @@ async function generateInvoicePdf(orderNumber) {
   });
 
   const rows = Array.isArray(participants) ? participants : [];
+const isGroupPromo = o.promo_code === "GRUP10";
 
+if (isGroupPromo) {
+  const count = Number(o.total_participants);
+
+  if (
+    !/^GRP-[A-HJ-NP-Z2-9]{4}$/.test(
+      String(o.group_booking_code || "")
+    ) ||
+    !Number.isInteger(count) ||
+    count < 10 ||
+    count > 30 ||
+    rows.length !== count ||
+    Number(o.free_participants) !== 1 ||
+    Number(o.discount_amount) !== 150000 ||
+    Number(o.total_amount) !== (count - 1) * 150000
+  ) {
+    throw new Error("Data invoice promo kolektif tidak valid");
+  }
+}
   let proofBytes = null;
 
   if (
@@ -182,7 +201,23 @@ async function generateInvoicePdf(orderNumber) {
         : "-"
     ]
   ];
+if (isGroupPromo) {
+  fields[2][1] = "REGULER - SPECIAL GROUP PROMO";
 
+  fields.splice(
+    4,
+    0,
+    [
+      "Subtotal Pendaftaran",
+      rupiah(
+        Number(o.total_amount) +
+        Number(o.discount_amount)
+      )
+    ],
+    ["Gratis Peserta", "1 orang"],
+    ["Potongan Promo", "- " + rupiah(o.discount_amount)]
+  );
+}
   let y = 171;
 
   for (const [k, v] of fields) {
@@ -200,13 +235,162 @@ async function generateInvoicePdf(orderNumber) {
     y += 25;
   }
 
-  y += 9;
+y += 9;
+
+if (isGroupPromo) {
+  if (y + 165 > doc.page.height - 46) {
+    doc.addPage();
+    y = 55;
+  }
 
   doc
     .fillColor(dark)
     .font("Helvetica-Bold")
     .fontSize(13)
-    .text("KODE BOOKING PENGAMBILAN RACEPACK", 46, y);
+    .text("KODE BOOKING KOLEKTIF", 46, y);
+
+  y += 25;
+
+  doc
+    .roundedRect(46, y, 503, 82, 9)
+    .fill("#F6F1E6");
+
+  doc
+    .fillColor(orange)
+    .font("Helvetica-Bold")
+    .fontSize(26)
+    .text(o.group_booking_code, 46, y + 12, {
+      width: 503,
+      align: "center"
+    });
+
+  doc
+    .fillColor(dark)
+    .font("Helvetica-Bold")
+    .fontSize(11)
+    .text(
+      `BERLAKU UNTUK ${rows.length} RACEPACK`,
+      46,
+      y + 48,
+      {
+        width: 503,
+        align: "center"
+      }
+    );
+
+  y += 95;
+
+  doc
+    .fillColor(muted)
+    .font("Helvetica")
+    .fontSize(10)
+    .text(
+      "Seluruh racepack wajib diambil sekaligus oleh perwakilan kelompok dengan menunjukkan invoice dan kode booking kolektif.",
+      46,
+      y,
+      { width: 503 }
+    );
+
+  y = doc.y + 18;
+
+  function groupTableHeader() {
+    doc
+      .fillColor(dark)
+      .font("Helvetica-Bold")
+      .fontSize(12)
+      .text("DAFTAR PESERTA ROMBONGAN", 46, y);
+
+    y += 23;
+
+    doc.rect(46, y, 503, 24).fill(dark);
+
+    doc
+      .fillColor("#FFFFFF")
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .text("NO.", 54, y + 7, { width: 35 })
+      .text("NAMA PESERTA", 92, y + 7, {
+        width: 330
+      })
+      .text("JERSEY", 440, y + 7, {
+        width: 100,
+        align: "center"
+      });
+
+    y += 24;
+  }
+
+  if (y + 85 > doc.page.height - 46) {
+    doc.addPage();
+    y = 55;
+  }
+
+  groupTableHeader();
+
+  for (const [i, p] of rows.entries()) {
+    const name = safe(
+      [p.first_name, p.last_name]
+        .filter(Boolean)
+        .join(" ")
+    );
+
+    doc.font("Helvetica").fontSize(10);
+
+    const rowHeight = Math.max(
+      25,
+      doc.heightOfString(name, { width: 330 }) + 14
+    );
+
+    if (y + rowHeight > doc.page.height - 46) {
+      doc.addPage();
+      y = 55;
+      groupTableHeader();
+    }
+
+    if (i % 2 === 0) {
+      doc
+        .rect(46, y, 503, rowHeight)
+        .fill("#F3F5F1");
+    }
+
+    doc
+      .fillColor(dark)
+      .font("Helvetica")
+      .fontSize(10)
+      .text(String(i + 1), 54, y + 7, {
+        width: 35
+      })
+      .text(name, 92, y + 7, {
+        width: 330
+      });
+
+    doc
+      .font("Helvetica-Bold")
+      .text(
+        safe(p.jersey_size || "-"),
+        440,
+        y + 7,
+        {
+          width: 100,
+          align: "center"
+        }
+      );
+
+    y += rowHeight;
+  }
+
+  y += 15;
+
+} else {
+  doc
+    .fillColor(dark)
+    .font("Helvetica-Bold")
+    .fontSize(13)
+    .text(
+      "KODE BOOKING PENGAMBILAN RACEPACK",
+      46,
+      y
+    );
 
   y += 25;
 
@@ -223,7 +407,9 @@ async function generateInvoicePdf(orderNumber) {
         .fontSize(10)
         .text(
           `${i + 1}. ${safe(
-            [p.first_name, p.last_name].filter(Boolean).join(" ")
+            [p.first_name, p.last_name]
+              .filter(Boolean)
+              .join(" ")
           )}`,
           46,
           y,
@@ -255,6 +441,7 @@ async function generateInvoicePdf(orderNumber) {
 
     y += 28;
   }
+}
 
     if (y + 153 > doc.page.height - 46) {
     doc.addPage();
