@@ -1871,10 +1871,10 @@ async function refreshOrders() {
     rpLookup.style.marginTop = "15px";
     rpLookup.innerHTML = `
       <h3 style="margin:0 0 8px">Verifikasi Kode Booking Racepack</h3>
-      <p class="info">Cari kode booking peserta sebelum menyerahkan racepack.</p>
+      <p class="info">Masukkan kode individual (XXXX) atau kolektif (GRP-XXXX).</p>
       <div class="toolbar" style="margin-top:14px">
-        <input id="rpBookingInput" type="search" maxlength="40" autocomplete="off"
-               placeholder="Masukkan kode booking peserta" aria-label="Kode booking racepack">
+        <input id="rpBookingInput" type="search" maxlength="8" autocomplete="off"
+               placeholder="XXXX atau GRP-XXXX" aria-label="Kode booking racepack">
         <button id="rpFindBooking" type="button" class="btn btn-orange">CARI BOOKING</button>
       </div>
       <div id="rpBookingResult" class="info" aria-live="polite"></div>
@@ -1888,115 +1888,104 @@ async function refreshOrders() {
     let rpSelected = null;
     let rpBusy = false;
     const rpGet = id => document.getElementById(id);
-    const rpPick = (obj, names) => {
-      for (const k of names) if (obj?.[k] !== undefined && obj[k] !== null) return obj[k];
-      return "-";
-    };
-    const rpPaid = data => {
-      const status = String(rpPick(data, ["payment_status", "status_pembayaran"])).toUpperCase();
-      return status === "PAID" || status === "LUNAS";
-    };
-    const rpCollected = data => {
-      const flag = rpPick(data, ["is_collected", "collected", "racepack_collected", "is_racepack_collected"]);
-      const status = String(rpPick(data, ["collection_status", "racepack_status", "status_pengambilan"])).toUpperCase();
-      return flag === true || flag === 1 || status === "COLLECTED" || status === "SUDAH DIAMBIL";
-    };
-    const rpClear = () => {
+    const rpCode = () => rpGet("rpBookingInput").value.trim().toUpperCase();
+    const rpGroup = code => /^GRP-[A-HJ-NP-Z2-9]{4}$/.test(code);
+    function rpClear() {
       rpSelected = null;
       rpGet("rpCollectBooking").classList.add("hidden");
       rpGet("rpBookingResult").replaceChildren();
       rpGet("rpBookingError").textContent = "";
-    };
-    function rpRender(data) {
+    }
+    function rpLock(busy) {
+      rpBusy = busy;
+      for (const id of ["rpBookingInput", "rpFindBooking", "rpCollectBooking"]) rpGet(id).disabled = busy;
+    }
+    function rpValidate(result, code) {
+      if (!Array.isArray(result) || !result.length) throw new Error("Kode booking tidak ditemukan.");
+      if (rpGroup(code) ? result.length < 10 || result.length > 30 : result.length !== 1) throw new Error("Jumlah peserta tidak sesuai.");
+      if (!result[0]?.order_number || result.some(p => !p || p.booking_code !== code || p.order_number !== result[0].order_number || !p.registration_number || !["COLLECTED", "NOT_COLLECTED"].includes(p.racepack_status))) throw new Error("Data booking tidak konsisten.");
+      if (new Set(result.map(p => p.registration_number)).size !== result.length) throw new Error("Data peserta ganda.");
+      return result;
+    }
+    function rpEligible(rows) {
+      return rows.every(p => p.payment_status === "PAID" && p.racepack_status === "NOT_COLLECTED");
+    }
+    function rpRender(rows, code) {
       const target = rpGet("rpBookingResult");
       target.replaceChildren();
-      const fields = [
-        ["Kode Booking", rpPick(data, ["booking_code", "code"])],
-        ["Nama Peserta", rpPick(data, ["full_name", "participant_name", "nama_peserta"])],
-        ["Nomor Pesanan", rpPick(data, ["order_number", "nomor_pesanan"])],
-        ["Ukuran Jersey", rpPick(data, ["jersey_size", "size_jersey"])],
-        ["Status Pembayaran", rpPick(data, ["payment_status", "status_pembayaran"])],
-        ["Status Racepack", rpCollected(data) ? "SUDAH DIAMBIL" : "BELUM DIAMBIL"]
-      ];
-      for (const [label, value] of fields) {
+      const collected = rows.filter(p => p.racepack_status === "COLLECTED").length;
+      for (const [label, value] of [["Kode Booking", code], ["Nomor Pesanan", rows[0].order_number], ["Jenis Booking", rpGroup(code) ? "KOLEKTIF GRUP10" : "INDIVIDUAL"], ["Jumlah Racepack", rows.length], ["Status Pembayaran", rows.every(p => p.payment_status === "PAID") ? "PAID" : "BELUM LUNAS"], ["Sudah Diambil", collected + " / " + rows.length]]) {
         const line = document.createElement("p");
-        line.style.margin = "7px 0";
         const bold = document.createElement("strong");
         bold.textContent = label + ": ";
         line.append(bold, document.createTextNode(String(value)));
         target.appendChild(line);
       }
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      const table = document.createElement("table");
+      const header = table.createTHead().insertRow();
+      for (const label of ["No.", "Nama Peserta", "Jersey", "Status Racepack"]) {
+        const th = document.createElement("th"); th.textContent = label; header.appendChild(th);
+      }
+      const body = table.createTBody();
+      rows.forEach((p,i) => {
+        const row = body.insertRow();
+        [i+1, p.participant_name, p.jersey_size, p.racepack_status === "COLLECTED" ? "SUDAH DIAMBIL" : "BELUM DIAMBIL"].forEach(value => addCell(row,value));
+      });
+      wrap.appendChild(table); target.appendChild(wrap);
     }
     async function rpFind() {
       if (rpBusy || !accessToken) return;
       rpClear();
-      const code = rpGet("rpBookingInput").value.trim().toUpperCase();
-      if (!code || !/^[A-Z0-9-]{3,40}$/.test(code)) {
-        rpGet("rpBookingError").textContent = "Masukkan kode booking yang valid.";
-        return;
+      const code = rpCode();
+      if (!rpGroup(code) && !/^[A-HJ-NP-Z2-9]{4}$/.test(code)) {
+        rpGet("rpBookingError").textContent = "Masukkan kode XXXX atau GRP-XXXX yang valid."; return;
       }
-      rpBusy = true;
-      rpGet("rpFindBooking").disabled = true;
+      const token = accessToken;
+      rpLock(true);
       rpGet("rpBookingResult").textContent = "Mencari booking...";
       try {
-        // Parameter RPC perlu cocok dengan definisi fungsi di Supabase.
-        const result = await rpc("owner_find_racepack_booking", { p_booking_code: code });
-        const data = Array.isArray(result) ? result[0] : (result?.participant || result?.booking || result);
-        if (!data || typeof data !== "object" || data.success === false || data.found === false) {
-          throw new Error(data?.error || "Kode booking tidak ditemukan.");
-        }
-        rpSelected = { code, data };
-        rpRender(data);
-        if (rpPaid(data) && !rpCollected(data)) {
+        const rows = rpValidate(await rpc("owner_find_racepack_booking", {p_booking_code:code}), code);
+        if (accessToken !== token) return;
+        rpRender(rows,code);
+        if (rpEligible(rows)) {
+          rpSelected = {code,rows,token};
+          rpGet("rpCollectBooking").textContent = "KONFIRMASI " + rows.length + " RACEPACK";
           rpGet("rpCollectBooking").classList.remove("hidden");
-        } else if (!rpPaid(data)) {
-          rpGet("rpBookingError").textContent = "Racepack tidak dapat diserahkan karena pembayaran belum LUNAS.";
+        } else {
+          rpGet("rpBookingError").textContent = "Pengambilan tidak tersedia: periksa pembayaran dan status seluruh racepack.";
         }
       } catch (err) {
-        rpGet("rpBookingResult").replaceChildren();
-        rpGet("rpBookingError").textContent = "Pencarian gagal: " + err.message;
-      } finally {
-        rpBusy = false;
-        rpGet("rpFindBooking").disabled = false;
-      }
+        if (accessToken === token) { rpClear(); rpGet("rpBookingError").textContent = "Pencarian gagal: " + err.message; }
+      } finally { rpLock(false); }
     }
     rpGet("rpFindBooking").addEventListener("click", rpFind);
-    rpGet("rpBookingInput").addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); rpFind(); }
-    });
+    rpGet("rpBookingInput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); rpFind(); } });
     rpGet("rpBookingInput").addEventListener("input", rpClear);
+    el("logoutButton").addEventListener("click", () => { rpClear(); rpGet("rpBookingInput").value = ""; });
     rpGet("rpCollectBooking").addEventListener("click", async () => {
       if (rpBusy || !rpSelected || !accessToken) return;
-      const { code, data } = rpSelected;
-      if (!rpPaid(data) || rpCollected(data)) return;
-      if (!window.confirm("Konfirmasi racepack untuk kode " + code + " SUDAH DISERAHKAN kepada peserta?")) return;
-      rpBusy = true;
-      rpGet("rpCollectBooking").disabled = true;
-      rpGet("rpBookingError").textContent = "Menyimpan pengambilan...";
-      try {
-        // Jangan ulang otomatis operasi mutasi bila respons tidak pasti.
-        await rpc("owner_collect_racepack", { p_booking_code: code });
-        rpGet("rpBookingError").textContent = "Pengambilan diproses. Memeriksa status terbaru...";
-        await rpFindAfterCollect(code);
-        await loadRacepackSummary();
-      } catch (err) {
-        rpClear();
-        rpGet("rpBookingError").textContent = "Gagal memastikan pengambilan: " + err.message + ". Cari ulang kode sebelum mencoba konfirmasi lagi.";
-      } finally {
-        rpBusy = false;
-        rpGet("rpCollectBooking").disabled = false;
-      }
-    });
-    async function rpFindAfterCollect(code) {
-      const result = await rpc("owner_find_racepack_booking", { p_booking_code: code });
-      const data = Array.isArray(result) ? result[0] : (result?.participant || result?.booking || result);
+      const {code,rows,token} = rpSelected;
+      if (token !== accessToken || code !== rpCode() || !rpEligible(rows)) { rpClear(); return; }
+      if (!window.confirm("Konfirmasi seluruh " + rows.length + " racepack untuk kode " + code + " sudah diserahkan?")) return;
+      rpLock(true);
       rpSelected = null;
       rpGet("rpCollectBooking").classList.add("hidden");
-      if (data && typeof data === "object") rpRender(data);
-      rpGet("rpBookingError").textContent = rpCollected(data)
-        ? "Racepack berhasil dikonfirmasi SUDAH DIAMBIL."
-        : "Permintaan terkirim, tetapi status belum terkonfirmasi. Periksa kembali sebelum menyerahkan racepack.";
-    }
+      try {
+        await rpc("owner_collect_racepack", {p_booking_code:code});
+        if (accessToken !== token) return;
+        const latest = rpValidate(await rpc("owner_find_racepack_booking", {p_booking_code:code}),code);
+        if (accessToken !== token) return;
+        rpRender(latest,code);
+        const originalIds = new Set(rows.map(p => p.registration_number));
+        if (latest.length !== rows.length || !latest.every(p => originalIds.has(p.registration_number) && p.racepack_status === "COLLECTED")) throw new Error("Status seluruh peserta belum terkonfirmasi.");
+        rpGet("rpBookingError").textContent = latest.length + " racepack terkonfirmasi SUDAH DIAMBIL.";
+        await refreshRacepackSummary();
+      } catch (err) {
+        if (accessToken === token) { rpClear(); rpGet("rpBookingError").textContent = "Gagal memastikan pengambilan: " + err.message + ". Cari ulang kode sebelum mencoba lagi."; }
+      } finally { rpLock(false); }
+    });
 
     showLogin();
   </script>
