@@ -56,12 +56,18 @@ module.exports = async function handler(req, res) {
       throw new Error("Respons status tiket tidak valid.");
     }
 
-    return res.status(200).json({
-      success: true,
-      active_category: data.active_category,
-      regular: data.regular,
-      registration_open: data.registration_open
-    });
+   return res.status(200).json({
+  success: true,
+  active_category: data.active_category,
+  regular: data.regular,
+  registration_open: data.registration_open,
+  promo_active: data.promo_active === true,
+  promo_code: data.promo_code,
+  max_participants: data.max_participants,
+  min_promo_participants: data.min_promo_participants,
+  free_participants: data.free_participants,
+  discount_amount: data.discount_amount
+});
 
   } catch (error) {
     console.error("Ticket status error:", error?.message);
