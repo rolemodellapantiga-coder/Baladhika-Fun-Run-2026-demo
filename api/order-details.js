@@ -72,10 +72,11 @@ module.exports = async function handler(req, res) {
   try {
     const query = new URLSearchParams({
       select:
-        "order_number,buyer_email,total_participants," +
-        "total_amount,currency,payment_status,payment_method," +
-        "payment_review_status,payment_proof_uploaded_at," +
-        "payment_expires_at,expiry_policy_version",
+  "order_number,buyer_email,total_participants," +
+  "total_amount,discount_amount,free_participants,promo_code," +
+  "currency,payment_status,payment_method," +
+  "payment_review_status,payment_proof_uploaded_at," +
+  "payment_expires_at,expiry_policy_version",
       order_number: `eq.${number}`,
       buyer_email: `eq.${email}`,
       limit: "1"
@@ -125,9 +126,13 @@ module.exports = async function handler(req, res) {
       ok: true,
       order: {
         order_number: order.order_number,
-        total_participants: order.total_participants,
-        total_amount: order.total_amount,
-        currency: order.currency,
+      total_participants: order.total_participants,
+total_amount: order.total_amount,
+subtotal_amount: order.total_amount + order.discount_amount,
+discount_amount: order.discount_amount,
+free_participants: order.free_participants,
+promo_code: order.promo_code,
+currency: order.currency,
         payment_status: order.payment_status,
         payment_method: order.payment_method,
         payment_review_status: order.payment_review_status,
