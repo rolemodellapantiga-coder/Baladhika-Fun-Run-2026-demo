@@ -93,6 +93,14 @@ label{display:block}
 <h3>RINCIAN TAGIHAN</h3>
 <p>Nomor Pesanan: <strong id="billOrder"></strong></p>
 <p>Jumlah Peserta: <strong id="billCount"></strong></p>
+
+<div id="billPromo" class="hidden" style="background:#14251a;padding:15px;border:1px solid #6a826b;border-radius:10px;margin:15px 0">
+  <strong style="color:#ff782b">SPECIAL GROUP PROMO</strong>
+  <p>Subtotal: <strong id="billSubtotal"></strong></p>
+  <p>Gratis Peserta: <strong id="billFree"></strong></p>
+  <p>Potongan Promo: <strong id="billDiscount" style="color:#ffad82"></strong></p>
+</div>
+
 <p>Total Pembayaran:</p>
 <h1 id="billAmount"></h1>
 <p id="billPaymentStatus"></p>
@@ -215,7 +223,33 @@ async function loadOrder(number, email) {
 
   $('billOrder').textContent = bill.order_number;
   $('billCount').textContent = bill.total_participants + ' orang';
+  const formatRupiah = value =>
+    new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0
+    }).format(value);
 
+  $('billPromo').classList.add('hidden');
+
+  if (
+    bill.promo_code === 'GRUP10' &&
+    bill.free_participants === 1 &&
+    bill.discount_amount === 150000 &&
+    Number.isSafeInteger(bill.subtotal_amount) &&
+    bill.subtotal_amount === bill.total_amount + bill.discount_amount
+  ) {
+    $('billSubtotal').textContent =
+      formatRupiah(bill.subtotal_amount);
+
+    $('billFree').textContent =
+      bill.free_participants + ' orang';
+
+    $('billDiscount').textContent =
+      '- ' + formatRupiah(bill.discount_amount);
+
+    $('billPromo').classList.remove('hidden');
+  }
   $('billAmount').textContent = new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
