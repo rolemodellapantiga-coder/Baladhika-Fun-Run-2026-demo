@@ -2,8 +2,7 @@
 /**
  * BALADHIKA FUN RUN 2026
  * API Status Tiket REGULER 5K
- * Harga Rp150.000
- * Kuota maksimum 2.000 peserta
+ * Pendaftaran dapat ditutup melalui Vercel.
  */
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -15,10 +14,33 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-
     return res.status(405).json({
       success: false,
       error: "Metode tidak diizinkan."
+    });
+  }
+
+  // Jika Vercel mengatur pendaftaran tertutup,
+  // status ditutup tanpa mengubah data Supabase.
+  const registrationClosed =
+    process.env.REGISTRATION_OPEN !== "true";
+
+  if (registrationClosed) {
+    return res.status(200).json({
+      success: true,
+      active_category: null,
+      regular: {
+        price: 150000,
+        status: "CLOSED",
+        can_register: false
+      },
+      registration_open: false,
+      promo_active: false,
+      promo_code: "GRUP10",
+      max_participants: 30,
+      min_promo_participants: 10,
+      free_participants: 0,
+      discount_amount: 0
     });
   }
 
@@ -56,18 +78,18 @@ module.exports = async function handler(req, res) {
       throw new Error("Respons status tiket tidak valid.");
     }
 
-   return res.status(200).json({
-  success: true,
-  active_category: data.active_category,
-  regular: data.regular,
-  registration_open: data.registration_open,
-  promo_active: data.promo_active === true,
-  promo_code: data.promo_code,
-  max_participants: data.max_participants,
-  min_promo_participants: data.min_promo_participants,
-  free_participants: data.free_participants,
-  discount_amount: data.discount_amount
-});
+    return res.status(200).json({
+      success: true,
+      active_category: data.active_category,
+      regular: data.regular,
+      registration_open: data.registration_open,
+      promo_active: data.promo_active === true,
+      promo_code: data.promo_code,
+      max_participants: data.max_participants,
+      min_promo_participants: data.min_promo_participants,
+      free_participants: data.free_participants,
+      discount_amount: data.discount_amount
+    });
 
   } catch (error) {
     console.error("Ticket status error:", error?.message);
