@@ -2285,7 +2285,36 @@ html, body {
         <div class="time-box"><span class="time-value" id="minutes">--</span><span class="time-label">MENIT</span></div>
         <div class="time-box"><span class="time-value" id="seconds">--</span><span class="time-label">DETIK</span></div>
       </div>
-      <a class="btn hero-register" href="#registration">DAFTAR SEKARANG</a>
+      <div class="registration-closed-label">
+  PENDAFTARAN TELAH DITUTUP
+</div>
+      /* STATUS PENDAFTARAN TELAH DITUTUP */
+.registration-closed-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 15px;
+  padding: 16px 10px;
+  background: #737373;
+  color: #ffffff;
+  border-radius: 50px;
+  font-family: Montserrat, Arial, sans-serif;
+  font-size: clamp(10px, 1.3vw, 15px);
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.5px;
+  cursor: default;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .registration-closed-label {
+    padding: 13px 8px;
+    font-size: clamp(9px, 2.2vw, 13px);
+    margin-top: 9px;
+  }
+}
     </div>
     <div class="hero-brand">
       <img class="hero-wordmark" src="logo-baladhika.png" alt="Baladhika Fun Run 2026">
