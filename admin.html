@@ -1802,52 +1802,89 @@ async function refreshOrders() {
       refreshRacepackSummary
     );
 
-    el("rpExportButton").addEventListener("click", async () => {
-      const button = el("rpExportButton");
-      button.disabled = true;
+   
+el("rpExportButton").addEventListener("click", async () => {
+  const button = el("rpExportButton");
+  button.disabled = true;
 
-      try {
-        await loadRacepackSummary();
+  try {
+    // Ambil rekapitulasi racepack
+    await loadRacepackSummary();
+    const d = racepackSummaryData;
 
-        const d = racepackSummaryData;
+    // Ambil daftar peserta yang sudah mengambil racepack
+    const exportData = await rpc("owner_get_racepack_export", {});
+    const participants = Array.isArray(exportData?.participants)
+      ? exportData.participants
+      : [];
 
-        const rows = [
-          ["Keterangan", "Jumlah"],
-          ["Total Peserta", d.total_participants],
-          ["Sudah Diambil", d.collected],
-          ["Belum Diambil", d.not_collected],
-          ["Persentase", d.percentage + "%"]
-        ];
+    // Susun isi CSV
+    const rows = [
+      ["REKAPITULASI RACEPACK BALADHIKA FUN RUN 2026", ""],
+      ["Total Peserta", d.total_participants],
+      ["Sudah Diambil", d.collected],
+      ["Belum Diambil", d.not_collected],
+      ["Persentase Pengambilan", d.percentage + "%"],
+      [],
+      ["DAFTAR PESERTA YANG SUDAH MENGAMBIL RACEPACK"],
+      [
+        "No",
+        "Nama Peserta",
+        "Nomor Registrasi",
+        "Nomor Order",
+        "Nama BIB",
+        "Ukuran Jersey",
+        "Waktu Pengambilan"
+      ]
+    ];
 
-        const csv = "\uFEFF" +
-          rows.map(row =>
-            row.map(csvCell).join(",")
-          ).join("\r\n");
-
-        const blob = new Blob([csv], {
-          type: "text/csv;charset=utf-8"
-        });
-
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download =
-          "Baladhika_Rekap_Racepack_2026.csv";
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-      } catch (error) {
-        el("rpError").textContent =
-          "Export gagal: " + error.message;
-      } finally {
-        button.disabled = false;
-      }
+    participants.forEach((p, index) => {
+      rows.push([
+        index + 1,
+        p.full_name || "",
+        p.registration_number || "",
+        p.order_number || "",
+        p.bib_name || "",
+        p.jersey_size || "",
+        p.racepack_collected_at || ""
+      ]);
     });
+
+    // Buat file CSV yang kompatibel dengan Excel
+    const csv = "\uFEFF" + rows
+      .map(row => row.map(csvCell).join(","))
+      .join("\r\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "Baladhika_Rekap_Racepack_2026.csv";
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+
+    alert(
+      "Export berhasil. " +
+      participants.length +
+      " peserta sudah mengambil racepack."
+    );
+
+  } catch (error) {
+    console.error("Export racepack gagal:", error);
+    alert("Export gagal: " + (error.message || error));
+  } finally {
+    button.disabled = false;
+  }
+});
+
 
     // Ikut diperbarui saat dashboard di-refresh
     const refreshDashboardBeforeRacepack = refreshDashboard;
